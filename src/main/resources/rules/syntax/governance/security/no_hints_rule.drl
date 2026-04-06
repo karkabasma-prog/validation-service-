@@ -1,0 +1,77 @@
+package com.compliance.rules.syntax
+
+import com.compliance.model.ParsedQuery
+import com.compliance.model.TableMetadata
+import com.compliance.model.Violation
+
+/**
+ * Règle NO_HINTS avec critères de criticité
+ */
+rule "NO_HINTS_WITH_METRICS"
+    when
+        $query : ParsedQuery( hasHints == true )
+    then
+        StringBuilder message = new StringBuilder();
+        message.append("Hints Oracle détectés : ").append($query.getHintTypes()).append("\n");
+
+        boolean isReject = false;
+        String action = "WARN";
+        String severity = "WARNING";
+
+        // Critère 1 : Hint APPEND (insertion directe)
+        if ($query.isHasAppendHint()) {
+            message.append("  - CRITIQUE: Hint APPEND (insertion directe)\n");
+            isReject = true;
+            action = "BLOCK";
+            severity = "ERROR";
+        }
+
+        // Critère 2 : Hint PARALLEL > 4
+        if ($query.isHasParallelHint() && $query.getParallelDegree() > 4) {
+            message.append("  - CRITIQUE: Hint PARALLEL degré ").append($query.getParallelDegree())
+                   .append(" (>4)\n");
+            isReject = true;
+            action = "BLOCK";
+            severity = "ERROR";
+        }
+
+        // Critère 3 : Hint FULL sur grande table
+        if ($query.isHasFullHint() && $query.getTableMetadata() != null) {
+            TableMetadata meta = $query.getTableMetadata();
+            if (meta.isLargeTable()) {
+                message.append("  - CRITIQUE: Hint FULL sur grande table (")
+                       .append(meta.getNumRows()).append(" lignes)\n");
+                isReject = true;
+                action = "BLOCK";
+                severity = "ERROR";
+            }
+        }
+
+        // Critère 4 : Hint INDEX sur table sans index
+        if ($query.isHasIndexHint() && $query.getTableMetadata() != null) {
+            TableMetadata meta = $query.getTableMetadata();
+            if (!meta.isHasIndex()) {
+                message.append("  - CRITIQUE: Hint INDEX sur table sans index\n");
+                isReject = true;
+                action = "BLOCK";
+                severity = "ERROR";
+            }
+        }
+
+        // Autres hints : Warning simple
+        if (!isReject) {
+            message.append("  - ATTENTION: Hints non recommandés\n");
+        }
+
+        Violation violation = new Violation();
+        violation.setRuleId("SYN-002");
+        violation.setRuleName("NO_HINTS_WITH_METRICS");
+        violation.setSeverity(severity);
+        violation.setMessage(message.toString());
+        violation.setSuggestion("Supprimez les hints. Laissez l'optimiseur Oracle travailler.");
+        violation.setAction(action);
+
+        insert(violation);
+
+        System.out.println("[DROOLS] Règle SYN-002 (NO_HINTS) déclenchée");
+end

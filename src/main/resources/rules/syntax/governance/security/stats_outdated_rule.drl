@@ -1,0 +1,58 @@
+package com.compliance.rules.governance
+
+import com.compliance.model.ParsedQuery
+import com.compliance.model.TableMetadata
+import com.compliance.model.Violation
+import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
+
+/**
+ * Règle STATS_OUTDATED avec critères
+ */
+rule "STATS_OUTDATED_WITH_METRICS"
+    when
+        $query : ParsedQuery( tableMetadata != null )
+        $meta : TableMetadata() from $query.tableMetadata
+    then
+        StringBuilder message = new StringBuilder();
+        message.append("Table ").append($meta.tableName).append(" : ");
+
+        boolean hasWarning = false;
+
+        // Critère 1 : Jamais analysée
+        if ($meta.lastAnalyzed == null) {
+            message.append("jamais analysée\n");
+            hasWarning = true;
+        }
+        // Critère 2 : Statistiques trop anciennes (>7 jours)
+        else if (ChronoUnit.DAYS.between($meta.lastAnalyzed, LocalDateTime.now()) > 7) {
+            message.append("statistiques obsolètes (dernière analyse : ")
+                   .append($meta.lastAnalyzed).append(")\n");
+            hasWarning = true;
+        }
+
+        // Critère 3 : Variation de volume > 10% (si disponible)
+        if ($meta.previousNumRows > 0) {
+            double variation = $meta.getVolumeVariationPercent();
+            if (Math.abs(variation) > 10) {
+                message.append("  - Variation de volume : ").append(String.format("%.1f", variation))
+                       .append("%\n");
+                hasWarning = true;
+            }
+        }
+
+        if (hasWarning) {
+            Violation violation = new Violation();
+            violation.setRuleId("GOV-002");
+            violation.setRuleName("STATS_OUTDATED_WITH_METRICS");
+            violation.setSeverity("WARNING");
+            violation.setMessage(message.toString());
+            violation.setSuggestion("Exécutez : EXEC DBMS_STATS.GATHER_TABLE_STATS('" +
+                                    $meta.owner + "', '" + $meta.tableName + "')");
+            violation.setAction("WARN");
+
+            insert(violation);
+
+            System.out.println("[DROOLS] Règle GOV-002 (STATS_OUTDATED) déclenchée");
+        }
+end

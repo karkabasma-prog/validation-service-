@@ -1,0 +1,25 @@
+package com.compliance.rules.security
+
+import com.compliance.model.ParsedQuery
+import com.compliance.model.Violation
+
+/**
+ * Règle SQL_INJECTION - Blocage immédiat
+ */
+rule "SQL_INJECTION_WITH_METRICS"
+    when
+        $query : ParsedQuery( hasSqlInjectionPattern == true )
+    then
+        Violation violation = new Violation();
+        violation.setRuleId("SEC-001");
+        violation.setRuleName("SQL_INJECTION_WITH_METRICS");
+        violation.setSeverity("ERROR");
+        violation.setMessage("Tentative d'injection SQL détectée !\n" +
+                             "Pattern : " + $query.getInjectionPatternDetected());
+        violation.setSuggestion("Utilisez des requêtes paramétrées. Ne concaténez jamais les entrées utilisateur.");
+        violation.setAction("BLOCK");
+
+        insert(violation);
+
+        System.err.println("[DROOLS] ALERTE SEC-001 (SQL_INJECTION) - Requête bloquée");
+end

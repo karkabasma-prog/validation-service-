@@ -1,0 +1,26 @@
+package com.compliance.rules.security
+
+import com.compliance.model.ParsedQuery
+import com.compliance.model.Violation
+
+/**
+ * Règle DCL_WHITELIST - Blocage immédiat
+ */
+rule "DCL_WHITELIST_WITH_METRICS"
+    when
+        $query : ParsedQuery( hasDclCommand == true )
+    then
+        Violation violation = new Violation();
+        violation.setRuleId("SEC-003");
+        violation.setRuleName("DCL_WHITELIST_WITH_METRICS");
+        violation.setSeverity("ERROR");
+        violation.setMessage("Commande DCL non autorisée : " +
+                             $query.getDclCommandDetected());
+        violation.setSuggestion("Les commandes GRANT, REVOKE et la gestion des " +
+                                "utilisateurs sont réservées aux administrateurs.");
+        violation.setAction("BLOCK");
+
+        insert(violation);
+
+        System.err.println("[DROOLS] ALERTE SEC-003 (DCL_WHITELIST) - Commande bloquée");
+end

@@ -1,0 +1,48 @@
+package com.compliance.rules.governance
+
+import com.compliance.model.ParsedQuery
+import com.compliance.model.TableMetadata
+import com.compliance.model.Violation
+
+/**
+ * Règle PARALLEL_LIMIT avec critères
+ */
+rule "PARALLEL_LIMIT_WITH_METRICS"
+    when
+        $query : ParsedQuery( hasParallelHint == true )
+    then
+        StringBuilder message = new StringBuilder();
+        message.append("Parallélisme détecté : degré ").append($query.getParallelDegree()).append("\n");
+
+        boolean isReject = false;
+
+        // Critère 1 : Degré > 4
+        if ($query.getParallelDegree() > 4) {
+            message.append("  - REJET: Degré > 4 (risque de saturation)\n");
+            isReject = true;
+        }
+
+        // Critère 2 : Parallélisme sur petite table
+        if ($query.getTableMetadata() != null && $query.getTableMetadata().getNumRows() < 10000) {
+            message.append("  - ATTENTION: Parallélisme inutile sur petite table\n");
+        }
+
+        Violation violation = new Violation();
+        violation.setRuleId("GOV-001");
+        violation.setRuleName("PARALLEL_LIMIT_WITH_METRICS");
+
+        if (isReject) {
+            violation.setSeverity("ERROR");
+            violation.setAction("BLOCK");
+        } else {
+            violation.setSeverity("WARNING");
+            violation.setAction("WARN");
+        }
+
+        violation.setMessage(message.toString());
+        violation.setSuggestion("Réduisez le degré de parallélisme ou supprimez le hint PARALLEL");
+
+        insert(violation);
+
+        System.out.println("[DROOLS] Règle GOV-001 (PARALLEL_LIMIT) déclenchée");
+end

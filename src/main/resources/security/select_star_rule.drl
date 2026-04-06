@@ -1,0 +1,23 @@
+package com.compliance.rules.syntax
+
+import com.compliance.model.ParsedQuery
+import com.compliance.model.Violation
+
+rule "SELECT_STAR_CONTROL"
+    when
+        $query : ParsedQuery( hasSelectStar == true )
+    then
+        Violation violation = new Violation();
+        violation.setRuleId("SYN-001");
+        violation.setRuleName("SELECT_STAR_CONTROL");
+        violation.setSeverity("WARNING");
+        violation.setMessage("SELECT * est interdit sur la table " +
+                             $query.getTableName());
+        violation.setSuggestion("Remplacez * par les colonnes spécifiques");
+        violation.setAction("WARN");
+
+        insert(violation);
+
+        System.out.println("[DROOLS] Règle SELECT_STAR déclenchée sur " +
+                           $query.getTableName());
+end

@@ -1,0 +1,28 @@
+package com.compliance.rules.security
+
+import com.compliance.model.ParsedQuery
+import com.compliance.model.Violation
+
+/**
+ * Règle SENSITIVE_DATA_ACCESS - Blocage immédiat
+ */
+rule "SENSITIVE_DATA_WITH_METRICS"
+    when
+        $query : ParsedQuery( tableName != null )
+        eval($query.getTableName().toLowerCase().matches(".*(password|passwd|pwd|ssn|credit|card|bank|account|salary|medical|health).*"))
+    then
+        Violation violation = new Violation();
+        violation.setRuleId("SEC-002");
+        violation.setRuleName("SENSITIVE_DATA_WITH_METRICS");
+        violation.setSeverity("ERROR");
+        violation.setMessage("Accès non autorisé à une table sensible : " +
+                             $query.getTableName());
+        violation.setSuggestion("Cette table contient des données sensibles. " +
+                                "L'accès nécessite une autorisation spéciale.");
+        violation.setAction("BLOCK");
+
+        insert(violation);
+
+        System.err.println("[DROOLS] ALERTE SEC-002 (SENSITIVE_DATA) - Table " +
+                           $query.getTableName() + " bloquée");
+end
